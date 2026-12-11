@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EDIFACT PO Changer</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --surface: #ffffff;
+    --surface-2: #f0f2f5;
+    --text: #1b1f24;
+    --muted: #5b6470;
+    --border: #d9dde3;
+    --accent: #2557d6;
+    --accent-hover: #1d47b3;
+    --accent-text: #ffffff;
+    --mark-bg: #ffe98a;
+    --mark-text: #1b1f24;
+    --warn-bg: #fff6e0;
+    --warn-border: #e2b043;
+    --err-bg: #fdecea;
+    --err-border: #d9534f;
+    --ok: #1f7a3f;
+    --err: #b3261e;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #101317;
+      --surface: #191d23;
+      --surface-2: #20252c;
+      --text: #e6e9ed;
+      --muted: #9aa3ae;
+      --border: #2e343c;
+      --accent: #6d93ff;
+      --accent-hover: #8aa8ff;
+      --accent-text: #0d1117;
+      --mark-bg: #6b5600;
+      --mark-text: #fff3c4;
+      --warn-bg: #2b2412;
+      --warn-border: #8a6a1f;
+      --err-bg: #2e1615;
+      --err-border: #a8423d;
+      --ok: #5fcf8a;
+      --err: #ff8a80;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #101317;
+    --surface: #191d23;
+    --surface-2: #20252c;
+    --text: #e6e9ed;
+    --muted: #9aa3ae;
+    --border: #2e343c;
+    --accent: #6d93ff;
+    --accent-hover: #8aa8ff;
+    --accent-text: #0d1117;
+    --mark-bg: #6b5600;
+    --mark-text: #fff3c4;
+    --warn-bg: #2b2412;
+    --warn-border: #8a6a1f;
+    --err-bg: #2e1615;
+    --err-border: #a8423d;
+    --ok: #5fcf8a;
+    --err: #ff8a80;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 var(--sans);
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 28px 16px 48px; }
+  header h1 { margin: 0 0 4px; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+  header p { margin: 0 0 20px; color: var(--muted); max-width: 72ch; }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .panel-head {
+    display: flex; flex-wrap: wrap; gap: 10px;
+    align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .panel-title { font-weight: 600; font-size: 15px; margin: 0; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  textarea, pre {
+    width: 100%;
+    font: 12.5px/1.55 var(--mono);
+    color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    margin: 0;
+  }
+  textarea { height: 240px; resize: vertical; }
+  textarea:focus, input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  pre {
+    max-height: 520px; overflow: auto;
+    white-space: pre-wrap; word-break: break-all;
+  }
+  mark { background: var(--mark-bg); color: var(--mark-text); border-radius: 3px; padding: 0 1px; }
+
+  button {
+    font: inherit; font-weight: 550;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 6px 12px;
+    cursor: pointer;
+  }
+  button:hover { background: var(--surface-2); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  button.primary:hover { background: var(--accent-hover); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.small { padding: 3px 9px; font-size: 12.5px; }
+
+  label.inline { color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  input[type="number"], input.po {
+    font: 13px var(--mono);
+    color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 8px;
+  }
+  input[type="number"] { width: 56px; }
+  input.po { width: 100%; min-width: 150px; }
+  input.po.bad { border-color: var(--err-border); }
+  input.po.dup { border-color: var(--warn-border); }
+  input.po:disabled { opacity: 0.55; }
+  input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; margin: 0; }
+
+  .count { font-size: 15px; font-weight: 600; margin: 0; }
+  .count strong { font-size: 20px; }
+  .count .muted { color: var(--muted); font-weight: 400; }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 550; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+  td.mono { font-family: var(--mono); }
+  td .seg { display: block; color: var(--muted); font: 11.5px var(--mono); }
+  tr.off td.orig { color: var(--text); }
+  tr.on td.orig { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--muted); }
+  tr.off td:not(:first-child) { opacity: 0.75; }
+  tr.group td { background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 10px; }
+  tr:last-child td { border-bottom: none; }
+
+  .notice { border: 1px solid var(--warn-border); background: var(--warn-bg); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; font-size: 13px; }
+  .notice.error { border-color: var(--err-border); background: var(--err-bg); }
+  #notices:empty { display: none; }
+  #notices { margin-bottom: 12px; }
+
+  .status { font-size: 13px; font-weight: 550; }
+  .status.ok { color: var(--ok); }
+  .status.bad { color: var(--err); }
+
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>EDIFACT PO Changer</h1>
+    <p>Paste an EDIFACT ORDERS payload. Tick the numbers you want to change: the purchase order numbers (BGM) and, if you want, the interchange control number (UNB and UNZ together). Each ticked number gets a new random value, and nothing else changes. Everything runs in this browser tab.</p>
+  </header>
+
+  <section class="panel">
+    <div class="panel-head">
+      <label class="panel-title" for="input">Input payload</label>
+      <button id="clearBtn" type="button">Clear</button>
+    </div>
+    <textarea id="input" spellcheck="false" autocomplete="off" placeholder="Paste EDIFACT here, starting with UNA:+.?*' or UNB+…"></textarea>
+  </section>
+
+  <section class="panel" id="summaryPanel" hidden>
+    <div class="panel-head">
+      <p class="count" id="countLine"></p>
+      <div class="controls">
+        <label class="inline">Keep first <input id="keepN" type="number" min="0" max="20" value="0"> digits</label>
+        <button id="regenAll" type="button">Regenerate all</button>
+      </div>
+    </div>
+    <div id="notices"></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Change</th><th>Field</th><th>Message ref (UNH)</th><th>Doc type</th><th>Original</th><th>New</th><th></th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" id="outputPanel" hidden>
+    <div class="panel-head">
+      <span class="panel-title">Output payload</span>
+      <div class="controls">
+        <span class="status" id="verify"></span>
+        <button id="copyBtn" class="primary" type="button">Copy output</button>
+      </div>
+    </div>
+    <pre id="output"></pre>
+  </section>
+</main>
+
+<script>
+// ==CORE START==
+const DEFAULT_DELIMS = { comp: ':', elem: '+', dec: '.', rel: '?', rep: ' ', term: "'" };
+
+const DOC_TYPES = {
+  '105': 'Purchase order',
+  '220': 'Order',
+  '221': 'Blanket order',
+  '224': 'Rush order',
+  '226': 'Call-off order',
+  '227': 'Consignment order',
+};
+
+// Split text[from, to) on unescaped `sep`, returning [start, end] ranges.
+function splitRanges(text, from, to, sep, rel) {
+  const out = [];
+  let s = from;
+  for (let i = from; i < to; i++) {
+    const c = text[i];
+    if (c === rel) { i++; continue; }
+    if (c === sep) { out.push([s, i]); s = i + 1; }
+  }
+  out.push([s, to]);
+  return out;
+}
+
+function unescapeVal(raw, d) {
+  let out = '';
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === d.rel && i + 1 < raw.length) { out += raw[++i]; continue; }
+    out += raw[i];
+  }
+  return out;
+}
+
+function escapeVal(val, d) {
+  const special = new Set([d.comp, d.elem, d.rel, d.term]);
+  if (d.rep && d.rep !== ' ') special.add(d.rep);
+  let out = '';
+  for (const c of val) out += (special.has(c) ? d.rel : '') + c;
+  return out;
+}
+
+function parseEdifact(text) {
+  let d = { ...DEFAULT_DELIMS };
+  let hasUNA = false;
+  let pos = 0;
+  const lead = text.length - text.trimStart().length;
+  if (text.startsWith('UNA', lead) && text.length >= lead + 9) {
+    const s = text.slice(lead + 3, lead + 9);
+    d = { comp: s[0], elem: s[1], dec: s[2], rel: s[3], rep: s[4], term: s[5] };
+    hasUNA = true;
+    pos = lead + 9;
+  }
+
+  // Segment boundaries: split on unescaped terminators, skip whitespace between segments.
+  const segments = [];
+  let start = null;
+  for (let i = pos; i < text.length; i++) {
+    const c = text[i];
+    if (start === null) {
+      if (/\s/.test(c)) continue;
+      start = i;
+    }
+    if (c === d.rel) { i++; continue; }
+    if (c === d.term) { segments.push({ start, end: i }); start = null; }
+  }
+  if (start !== null) segments.push({ start, end: text.length, unterminated: true });
+
+  // First component of a data element, with its position in the text.
+  const firstComp = (elem) => {
+    if (!elem) return null;
+    const [s, e] = splitRanges(text, elem[0], elem[1], d.comp, d.rel)[0];
+    const raw = text.slice(s, e);
+    return { start: s, end: e, raw, value: unescapeVal(raw, d) };
+  };
+
+  const warnings = [];
+  const bgms = [];
+  const interchanges = [];
+  let currentIc = null;
+  let unhCount = 0;
+  let currentMsg = null;
+
+  for (const seg of segments) {
+    const elems = splitRanges(text, seg.start, seg.end, d.elem, d.rel);
+    const tag = text.slice(elems[0][0], elems[0][1]).trim();
+    if (tag === 'UNB') {
+      currentIc = { unb: firstComp(elems[5]), unz: null };
+      interchanges.push(currentIc);
+    } else if (tag === 'UNZ') {
+      const r = firstComp(elems[2]);
+      if (currentIc && !currentIc.unz) currentIc.unz = r || { missing: true };
+      else warnings.push('Found a UNZ segment without a matching UNB.');
+    } else if (tag === 'UNH') {
+      unhCount++;
+      const ref = firstComp(elems[1]);
+      currentMsg = { ref: ref ? ref.value : '', index: unhCount };
+    } else if (tag === 'BGM') {
+      const dt = firstComp(elems[1]);
+      const docType = dt ? dt.value : '';
+      const msgRef = currentMsg ? currentMsg.ref : '';
+      const r = firstComp(elems[2]);
+      if (!r) {
+        warnings.push(`BGM in message ${msgRef || '(no UNH)'} has no document number field, so it was left unchanged.`);
+        continue;
+      }
+      if (!r.value) warnings.push(`BGM in message ${msgRef || '(no UNH)'} has an empty document number. A new one will be inserted.`);
+      if (r.raw.includes(d.rel)) warnings.push(`PO ${r.value} in message ${msgRef} contains escaped characters. The new number is digits only.`);
+      bgms.push({ ...r, docType, msgRef });
+    }
+  }
+
+  // Targets: every number the tool can change, each with all the places it appears.
+  const targets = [];
+  interchanges.forEach((ic, i) => {
+    const which = interchanges.length > 1 ? ` #${i + 1}` : '';
+    if (!ic.unb || !ic.unb.value) {
+      warnings.push(`UNB${which} has no interchange control number, so it can't be changed.`);
+      return;
+    }
+    const ranges = [ic.unb];
+    if (!ic.unz || ic.unz.missing) {
+      warnings.push(`Interchange${which} has no UNZ control reference. Only the UNB value will change.`);
+    } else {
+      if (ic.unz.value !== ic.unb.value) {
+        warnings.push(`Interchange${which}: UNB control number ${ic.unb.value} doesn't match UNZ ${ic.unz.value}. Both will be set to the same new value.`);
+      }
+      ranges.push(ic.unz);
+    }
+    targets.push({
+      kind: 'icn',
+      label: 'Interchange control no.' + which,
+      segs: ranges.length === 2 ? 'UNB + UNZ' : 'UNB',
+      msgRef: '',
+      docType: '',
+      value: ic.unb.value,
+      ranges,
+    });
+  });
+  for (const b of bgms) {
+    targets.push({ kind: 'po', label: 'PO number', segs: 'BGM', msgRef: b.msgRef, docType: b.docType, value: b.value, ranges: [b] });
+  }
+
+  if (segments.length && segments[segments.length - 1].unterminated) {
+    warnings.push(`The last segment has no terminator (${d.term}). It may be cut off.`);
+  }
+  if (bgms.length === 0) warnings.push('No BGM segments with a document number were found.');
+  if (unhCount && bgms.length !== unhCount) {
+    warnings.push(`Found ${unhCount} UNH messages but ${bgms.length} BGM numbers. Each message normally has exactly one.`);
+  }
+
+  return { delims: d, hasUNA, segments, bgms, interchanges, targets, unhCount, warnings };
+}
+
+function randomDigit(min) {
+  const a = new Uint32Array(1);
+  crypto.getRandomValues(a);
+  return String(min + (a[0] % (10 - min)));
+}
+
+// New random number with the same length as the original (10 if empty), digits only.
+// Keeps the first `keep` characters and any leading-zero padding (e.g. 00000000031208).
+// Never equal to the original or anything in `taken`. Returns null if none is free.
+function generateNumber(original, keep, taken) {
+  const len = original.length || 10;
+  const zeros = (original.match(/^0*/) || [''])[0].length;
+  const k = Math.max(0, Math.min(Math.max(keep | 0, zeros), len - 1, original.length));
+  const prefix = original.slice(0, k);
+  const padded = /^0*$/.test(prefix); // first random digit must be non-zero to keep the width
+  for (let attempt = 0; attempt < 2000; attempt++) {
+    let n = prefix;
+    for (let i = k; i < len; i++) n += randomDigit(i === k && padded && len > 1 ? 1 : 0);
+    if (n !== original && !taken.has(n)) return n;
+  }
+  return null;
+}
+
+// Replace [start, end) ranges with newRaw, returning the new text and highlight ranges.
+function applyReplacements(text, reps) {
+  let out = '';
+  let last = 0;
+  const marks = [];
+  for (const r of [...reps].sort((a, b) => a.start - b.start)) {
+    out += text.slice(last, r.start);
+    const ms = out.length;
+    out += r.newRaw;
+    marks.push([ms, out.length]);
+    last = r.end;
+  }
+  out += text.slice(last);
+  return { out, marks };
+}
+
+// Replacements for the selected targets. `enabled[i]` / `newValues[i]` line up with parsed.targets.
+function buildReplacements(parsed, enabled, newValues) {
+  const reps = [];
+  parsed.targets.forEach((t, i) => {
+    if (!enabled[i]) return;
+    const raw = escapeVal(newValues[i], parsed.delims);
+    for (const r of t.ranges) reps.push({ start: r.start, end: r.end, newRaw: raw });
+  });
+  return reps;
+}
+
+// Confirm the output differs from the input only in the selected numbers.
+function verifyOutput(input, parsedIn, out, enabled, newValues) {
+  const parsedOut = parseEdifact(out);
+  if (parsedOut.segments.length !== parsedIn.segments.length) return { ok: false, msg: 'Segment count changed' };
+  if (parsedOut.targets.length !== parsedIn.targets.length) return { ok: false, msg: 'Number of BGM/UNB/UNZ fields changed' };
+  for (let i = 0; i < parsedIn.targets.length; i++) {
+    const tIn = parsedIn.targets[i];
+    const tOut = parsedOut.targets[i];
+    if (tOut.ranges.length !== tIn.ranges.length) return { ok: false, msg: `${tIn.label} changed shape` };
+    for (let j = 0; j < tIn.ranges.length; j++) {
+      const expected = enabled[i] ? newValues[i] : tIn.ranges[j].value;
+      if (tOut.ranges[j].value !== expected) return { ok: false, msg: `${tIn.label} (${tIn.segs}) has the wrong value` };
+    }
+  }
+  const strip = (t, p) => applyReplacements(
+    t, p.targets.flatMap(tg => tg.ranges.map(r => ({ start: r.start, end: r.end, newRaw: '' })))
+  ).out;
+  if (strip(input, parsedIn) !== strip(out, parsedOut)) {
+    return { ok: false, msg: 'Content outside the selected numbers changed' };
+  }
+  const pos = parsedIn.targets.filter((t, i) => enabled[i] && t.kind === 'po').length;
+  const icns = parsedIn.targets.filter((t, i) => enabled[i] && t.kind === 'icn').length;
+  const parts = [];
+  if (pos) parts.push(`${pos} PO number${pos === 1 ? '' : 's'}`);
+  if (icns) parts.push(icns === 1 ? 'the interchange control number' : `${icns} interchange control numbers`);
+  if (!parts.length) return { ok: true, msg: 'Nothing selected, so the output matches the input' };
+  return { ok: true, msg: `Verified: only ${parts.join(' and ')} changed` };
+}
+// ==CORE END==
+
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+const inputEl = $('input');
+const state = { text: '', parsed: null, enabled: [], newValues: [], keep: 0, output: '' };
+
+// Numbers a target must not collide with: every original of the same kind, plus other new values of that kind.
+function takenFor(idx) {
+  const kind = state.parsed.targets[idx].kind;
+  const taken = new Set();
+  state.parsed.targets.forEach((t, i) => {
+    if (t.kind !== kind) return;
+    t.ranges.forEach(r => taken.add(r.value));
+    if (i !== idx && state.newValues[i]) taken.add(state.newValues[i]);
+  });
+  return taken;
+}
+
+function regenerateAll() {
+  state.newValues = state.parsed.targets.map(() => '');
+  state.parsed.targets.forEach((t, i) => {
+    state.newValues[i] = generateNumber(t.value, state.keep, takenFor(i)) || '';
+  });
+  renderRows();
+  renderOutput();
+}
+
+function regenerateOne(idx) {
+  const t = state.parsed.targets[idx];
+  state.newValues[idx] = generateNumber(t.value, state.keep, takenFor(idx)) || '';
+  renderRows();
+  renderOutput();
+}
+
+function processInput() {
+  state.text = inputEl.value;
+  if (!state.text.trim()) {
+    state.parsed = null;
+    $('summaryPanel').hidden = true;
+    $('outputPanel').hidden = true;
+    return;
+  }
+  state.parsed = parseEdifact(state.text);
+  // Defaults: PO numbers are selected; the interchange control number is opt-in.
+  state.enabled = state.parsed.targets.map(t => t.kind === 'po');
+  $('summaryPanel').hidden = false;
+
+  const n = state.parsed.bgms.length;
+  const m = state.parsed.unhCount;
+  const icn = state.parsed.targets.filter(t => t.kind === 'icn');
+  let line = `<strong>${n}</strong> purchase order${n === 1 ? '' : 's'} found`;
+  if (m) line += ` <span class="muted">in ${m} message${m === 1 ? '' : 's'}</span>`;
+  if (icn.length === 1) line += ` <span class="muted">· interchange ${escapeHtml(icn[0].value)}</span>`;
+  else if (icn.length > 1) line += ` <span class="muted">· ${icn.length} interchanges</span>`;
+  $('countLine').innerHTML = line;
+  regenerateAll();
+}
+
+function renderRows() {
+  const tbody = $('rows');
+  tbody.textContent = '';
+  let lastKind = null;
+  state.parsed.targets.forEach((t, i) => {
+    if (t.kind !== lastKind) {
+      const g = document.createElement('tr');
+      g.className = 'group';
+      const td = document.createElement('td');
+      td.colSpan = 7;
+      td.textContent = t.kind === 'icn' ? 'Interchange' : 'Purchase orders';
+      g.appendChild(td);
+      tbody.appendChild(g);
+      lastKind = t.kind;
+    }
+
+    const tr = document.createElement('tr');
+    tr.className = state.enabled[i] ? 'on' : 'off';
+    const cell = (txt, cls) => {
+      const td = document.createElement('td');
+      if (txt !== null) td.textContent = txt;
+      if (cls) td.className = cls;
+      tr.appendChild(td);
+      return td;
+    };
+
+    const tdChk = cell(null);
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.checked = state.enabled[i];
+    chk.setAttribute('aria-label', `Change ${t.label} ${t.value}`);
+    tdChk.appendChild(chk);
+
+    const tdField = cell(t.label);
+    const seg = document.createElement('span');
+    seg.className = 'seg';
+    seg.textContent = t.segs;
+    tdField.appendChild(seg);
+
+    cell(t.msgRef || '—', 'mono');
+    cell(t.docType ? `${t.docType}${DOC_TYPES[t.docType] ? ' · ' + DOC_TYPES[t.docType] : ''}` : '—');
+    cell(t.value || '(empty)', 'mono orig');
+
+    const tdNew = cell(null);
+    const inp = document.createElement('input');
+    inp.className = 'po';
+    inp.value = state.newValues[i];
+    inp.spellcheck = false;
+    inp.disabled = !state.enabled[i];
+    inp.setAttribute('aria-label', `New value for ${t.label} ${t.value}`);
+    inp.addEventListener('input', () => {
+      state.newValues[i] = inp.value.trim();
+      renderOutput();
+    });
+    tdNew.appendChild(inp);
+
+    const tdBtn = cell(null);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'small';
+    btn.textContent = 'New number';
+    btn.disabled = !state.enabled[i];
+    btn.addEventListener('click', () => regenerateOne(i));
+    tdBtn.appendChild(btn);
+
+    chk.addEventListener('change', () => {
+      state.enabled[i] = chk.checked;
+      tr.className = chk.checked ? 'on' : 'off';
+      inp.disabled = !chk.checked;
+      btn.disabled = !chk.checked;
+      renderOutput();
+    });
+
+    inp.dataset.idx = i;
+    tbody.appendChild(tr);
+  });
+}
+
+// Empty values block copying. Duplicate values are allowed and only flagged as a warning.
+function rowProblems() {
+  const problems = [];
+  const dupWarnings = [];
+  const bad = new Set();
+  const dup = new Set();
+  const seen = new Map();
+  state.parsed.targets.forEach((t, i) => {
+    if (!state.enabled[i]) return;
+    const v = state.newValues[i];
+    const name = t.kind === 'icn' ? t.label : `PO ${t.value}`;
+    if (!v) { problems.push(`${name} has no new value.`); bad.add(i); return; }
+    const key = t.kind + '|' + v;
+    if (seen.has(key)) {
+      dupWarnings.push(`Two rows have the same new value (${v}). You can still copy the output.`);
+      dup.add(i); dup.add(seen.get(key));
+    } else seen.set(key, i);
+  });
+  return { problems, dupWarnings, bad, dup };
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function renderOutput() {
+  const p = state.parsed;
+  const { problems, dupWarnings, bad, dup } = rowProblems();
+
+  document.querySelectorAll('#rows input.po').forEach(inp => {
+    inp.classList.toggle('bad', bad.has(+inp.dataset.idx));
+    inp.classList.toggle('dup', dup.has(+inp.dataset.idx));
+  });
+
+  const notices = $('notices');
+  notices.textContent = '';
+  for (const w of [...p.warnings, ...new Set(dupWarnings)]) {
+    const div = document.createElement('div');
+    div.className = 'notice';
+    div.textContent = w;
+    notices.appendChild(div);
+  }
+  for (const w of problems) {
+    const div = document.createElement('div');
+    div.className = 'notice error';
+    div.textContent = w;
+    notices.appendChild(div);
+  }
+
+  if (!p.targets.length) { $('outputPanel').hidden = true; return; }
+  $('outputPanel').hidden = false;
+
+  const { out, marks } = applyReplacements(state.text, buildReplacements(p, state.enabled, state.newValues));
+  state.output = out;
+
+  let html = '';
+  let last = 0;
+  for (const [s, e] of marks) {
+    html += escapeHtml(out.slice(last, s)) + '<mark>' + escapeHtml(out.slice(s, e)) + '</mark>';
+    last = e;
+  }
+  html += escapeHtml(out.slice(last));
+  $('output').innerHTML = html;
+
+  const verify = $('verify');
+  const copyBtn = $('copyBtn');
+  copyBtn.textContent = 'Copy output';
+  if (problems.length) {
+    verify.className = 'status bad';
+    verify.textContent = 'Fix the values above before copying';
+    copyBtn.disabled = true;
+    return;
+  }
+  const v = verifyOutput(state.text, p, out, state.enabled, state.newValues);
+  verify.className = 'status ' + (v.ok ? 'ok' : 'bad');
+  verify.textContent = (v.ok ? '✓ ' : '✗ ') + v.msg;
+  copyBtn.disabled = !v.ok;
+}
+
+async function copyOutput() {
+  const btn = $('copyBtn');
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(state.output);
+    ok = true;
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = state.output;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+  }
+  btn.textContent = ok ? 'Copied ✓' : 'Copy failed. Select the text and copy it by hand';
+  if (ok) setTimeout(() => { btn.textContent = 'Copy output'; }, 1800);
+}
+
+let debounce;
+inputEl.addEventListener('input', () => { clearTimeout(debounce); debounce = setTimeout(processInput, 200); });
+$('clearBtn').addEventListener('click', () => { inputEl.value = ''; processInput(); inputEl.focus(); });
+$('regenAll').addEventListener('click', () => state.parsed && regenerateAll());
+$('keepN').addEventListener('input', e => {
+  state.keep = Math.max(0, parseInt(e.target.value, 10) || 0);
+  if (state.parsed) regenerateAll();
+});
+$('copyBtn').addEventListener('click', copyOutput);
+</script>
+</body>
+</html>
